@@ -1,8 +1,11 @@
 <?php
 
+use App\Filament\Pages\UnifiedLogin;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
-    return view('welcome');
+    return redirect()->to('/login');
 });
+
+Route::get('/login', UnifiedLogin::class)->name('login');
 

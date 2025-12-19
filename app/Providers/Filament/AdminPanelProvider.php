@@ -27,7 +27,7 @@ class AdminPanelProvider extends PanelProvider
             ->default()
             ->id('admin')
             ->path('admin')
-            ->login()
+            ->login(false) // Disable login - using unified login
             ->colors([
                 'primary' => Color::Amber,
             ])

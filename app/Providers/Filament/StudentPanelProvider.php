@@ -25,7 +25,7 @@ class StudentPanelProvider extends PanelProvider
         return $panel
             ->id('student')
             ->path('student')
-            ->login()
+            ->login(false) // Disable login - using unified login
             ->colors([
                 'primary' => Color::Blue,
             ])

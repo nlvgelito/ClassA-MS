@@ -64,6 +64,11 @@ class User extends Authenticatable implements FilamentUser
             return $this->isAdmin() || $this->isInstructor();
         }
 
+        // Instructor panel: only instructors
+        if ($panel->getId() === 'instructor') {
+            return $this->isInstructor();
+        }
+
         // Student panel: only students
         if ($panel->getId() === 'student') {
             return $this->isStudent();
