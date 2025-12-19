@@ -100,7 +100,7 @@ class LessonConflictChecker
      * Check both instructor and vehicle availability
      *
      * @param int $instructorId
-     * @param int $vehicleId
+     * @param int|null $vehicleId Vehicle ID (null for theoretical lessons)
      * @param Carbon $startTime
      * @param Carbon $endTime
      * @param int|null $excludeLessonId
@@ -108,22 +108,30 @@ class LessonConflictChecker
      */
     public function checkAvailability(
         int $instructorId,
-        int $vehicleId,
+        ?int $vehicleId,
         Carbon $startTime,
         Carbon $endTime,
         ?int $excludeLessonId = null
     ): array {
         $instructorCheck = $this->checkInstructorAvailability($instructorId, $startTime, $endTime, $excludeLessonId);
-        $vehicleCheck = $this->checkVehicleAvailability($vehicleId, $startTime, $endTime, $excludeLessonId);
+        
+        // Only check vehicle if provided (practical lessons)
+        $vehicleAvailable = true;
+        $vehicleConflicts = [];
+        if ($vehicleId !== null) {
+            $vehicleCheck = $this->checkVehicleAvailability($vehicleId, $startTime, $endTime, $excludeLessonId);
+            $vehicleAvailable = $vehicleCheck['available'];
+            $vehicleConflicts = $vehicleCheck['conflicts'];
+        }
 
-        $available = $instructorCheck['available'] && $vehicleCheck['available'];
+        $available = $instructorCheck['available'] && $vehicleAvailable;
 
         return [
             'available' => $available,
             'instructor_available' => $instructorCheck['available'],
-            'vehicle_available' => $vehicleCheck['available'],
+            'vehicle_available' => $vehicleAvailable,
             'instructor_conflicts' => $instructorCheck['conflicts'],
-            'vehicle_conflicts' => $vehicleCheck['conflicts'],
+            'vehicle_conflicts' => $vehicleConflicts,
         ];
     }
 

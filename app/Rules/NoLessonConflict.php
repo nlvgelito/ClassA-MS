@@ -10,10 +10,10 @@ use Illuminate\Contracts\Validation\ValidationRule;
 class NoLessonConflict implements ValidationRule
 {
     protected int $instructorId;
-    protected int $vehicleId;
+    protected ?int $vehicleId;
     protected ?int $excludeLessonId;
 
-    public function __construct(int $instructorId, int $vehicleId, ?int $excludeLessonId = null)
+    public function __construct(int $instructorId, ?int $vehicleId = null, ?int $excludeLessonId = null)
     {
         $this->instructorId = $instructorId;
         $this->vehicleId = $vehicleId;
@@ -30,7 +30,17 @@ class NoLessonConflict implements ValidationRule
         $conflictChecker = new LessonConflictChecker();
 
         // Get start_time and end_time from the data
+        // Try to get from request first (for API/form submissions), then fallback to value
         $data = request()->all();
+        
+        // If data is empty, try to get from the validation data
+        if (empty($data['start_time']) && empty($data['end_time'])) {
+            // This might be called during Filament form validation
+            // The data should be available in the validator's data
+            $validator = validator(request()->all(), []);
+            $data = array_merge($validator->getData(), request()->all());
+        }
+        
         $startTime = Carbon::parse($data['start_time'] ?? $value);
         $endTime = Carbon::parse($data['end_time'] ?? $value);
 
@@ -40,27 +50,31 @@ class NoLessonConflict implements ValidationRule
             return;
         }
 
-        // Check availability
-        $availability = $conflictChecker->checkAvailability(
+        // Check instructor availability (always required)
+        $instructorCheck = $conflictChecker->checkInstructorAvailability(
             $this->instructorId,
-            $this->vehicleId,
             $startTime,
             $endTime,
             $this->excludeLessonId
         );
 
-        if (!$availability['available']) {
-            $messages = [];
+        if (!$instructorCheck['available']) {
+            $fail('The instructor is already booked during this time (including 15-minute travel buffer).');
+            return;
+        }
 
-            if (!$availability['instructor_available']) {
-                $messages[] = 'The instructor is already booked during this time (including 15-minute travel buffer).';
+        // Check vehicle availability only if vehicle is provided (practical lessons)
+        if ($this->vehicleId !== null) {
+            $vehicleCheck = $conflictChecker->checkVehicleAvailability(
+                $this->vehicleId,
+                $startTime,
+                $endTime,
+                $this->excludeLessonId
+            );
+
+            if (!$vehicleCheck['available']) {
+                $fail('The vehicle is already assigned to another lesson during this time (including 15-minute travel buffer).');
             }
-
-            if (!$availability['vehicle_available']) {
-                $messages[] = 'The vehicle is already assigned to another lesson during this time (including 15-minute travel buffer).';
-            }
-
-            $fail(implode(' ', $messages));
         }
     }
 }

@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
 class Lesson extends Model
 {
@@ -16,6 +17,7 @@ class Lesson extends Model
      * @var array<int, string>
      */
     protected $fillable = [
+        'lesson_type',
         'student_id',
         'instructor_id',
         'vehicle_id',
@@ -39,11 +41,21 @@ class Lesson extends Model
     }
 
     /**
-     * Get the student for this lesson
+     * Get the student for this lesson (for practical lessons)
      */
     public function student(): BelongsTo
     {
         return $this->belongsTo(User::class, 'student_id');
+    }
+
+    /**
+     * Get all students for this lesson (for theoretical lessons)
+     */
+    public function students(): BelongsToMany
+    {
+        return $this->belongsToMany(User::class, 'lesson_student', 'lesson_id', 'student_id')
+            ->where('role', 'student')
+            ->withTimestamps();
     }
 
     /**
@@ -55,11 +67,27 @@ class Lesson extends Model
     }
 
     /**
-     * Get the vehicle for this lesson
+     * Get the vehicle for this lesson (for practical lessons)
      */
     public function vehicle(): BelongsTo
     {
         return $this->belongsTo(Vehicle::class);
+    }
+
+    /**
+     * Check if this is a theoretical lesson
+     */
+    public function isTheoretical(): bool
+    {
+        return $this->lesson_type === 'theoretical';
+    }
+
+    /**
+     * Check if this is a practical lesson
+     */
+    public function isPractical(): bool
+    {
+        return $this->lesson_type === 'practical';
     }
 
     /**
@@ -96,10 +124,26 @@ class Lesson extends Model
 
     /**
      * Scope to filter lessons for a specific student
+     * Handles both practical (student_id) and theoretical (pivot table) lessons
      */
     public function scopeForStudent($query, int $studentId)
     {
-        return $query->where('student_id', $studentId);
+        return $query->where(function ($q) use ($studentId) {
+            // Practical lessons
+            $q->where('student_id', $studentId)
+                // Theoretical lessons
+                ->orWhereHas('students', function ($q2) use ($studentId) {
+                    $q2->where('users.id', $studentId);
+                });
+        });
+    }
+
+    /**
+     * Scope to filter lessons by type
+     */
+    public function scopeOfType($query, string $type)
+    {
+        return $query->where('lesson_type', $type);
     }
 
     /**

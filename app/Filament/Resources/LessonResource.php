@@ -29,15 +29,25 @@ class LessonResource extends Resource
             ->schema([
                 Forms\Components\Section::make('Lesson Details')
                     ->schema([
-                        Forms\Components\Select::make('student_id')
-                            ->label('Student')
-                            ->relationship('student', 'name', fn (Builder $query) => $query->where('role', 'student'))
+                        Forms\Components\Select::make('lesson_type')
+                            ->label('Lesson Type')
+                            ->options([
+                                'theoretical' => 'Theoretical (Multiple Students)',
+                                'practical' => 'Practical (1 Student)',
+                            ])
+                            ->default('practical')
                             ->required()
-                            ->searchable()
-                            ->preload()
                             ->reactive()
-                            ->afterStateUpdated(fn ($state, Forms\Set $set) => $set('vehicle_id', null))
-                            ->columnSpan(1),
+                            ->afterStateUpdated(function ($state, Forms\Set $set) {
+                                // Clear fields when switching lesson types
+                                if ($state === 'theoretical') {
+                                    $set('student_id', null);
+                                    $set('vehicle_id', null);
+                                } else {
+                                    $set('students', []);
+                                }
+                            })
+                            ->columnSpanFull(),
 
                         Forms\Components\Select::make('instructor_id')
                             ->label('Instructor')
@@ -46,6 +56,18 @@ class LessonResource extends Resource
                             ->searchable()
                             ->preload()
                             ->reactive()
+                            ->columnSpan(1),
+
+                        // Practical lesson fields
+                        Forms\Components\Select::make('student_id')
+                            ->label('Student')
+                            ->relationship('student', 'name', fn (Builder $query) => $query->where('role', 'student'))
+                            ->required(fn (Forms\Get $get) => $get('lesson_type') === 'practical')
+                            ->visible(fn (Forms\Get $get) => $get('lesson_type') === 'practical')
+                            ->searchable()
+                            ->preload()
+                            ->reactive()
+                            ->afterStateUpdated(fn ($state, Forms\Set $set) => $set('vehicle_id', null))
                             ->columnSpan(1),
 
                         Forms\Components\Select::make('vehicle_id')
@@ -66,7 +88,8 @@ class LessonResource extends Resource
                                     return [$vehicle->id => $vehicle->full_name];
                                 });
                             })
-                            ->required()
+                            ->required(fn (Forms\Get $get) => $get('lesson_type') === 'practical')
+                            ->visible(fn (Forms\Get $get) => $get('lesson_type') === 'practical')
                             ->searchable()
                             ->preload()
                             ->disabled(fn (Forms\Get $get) => !$get('student_id'))
@@ -76,6 +99,24 @@ class LessonResource extends Resource
                                     : 'Please select a student first'
                             )
                             ->columnSpan(1),
+
+                        // Theoretical lesson fields
+                        Forms\Components\Select::make('students')
+                            ->label('Students')
+                            ->multiple()
+                            ->options(function (Forms\Get $get) {
+                                return User::where('role', 'student')
+                                    ->get()
+                                    ->mapWithKeys(fn ($user) => [$user->id => $user->name]);
+                            })
+                            ->required(fn (Forms\Get $get) => $get('lesson_type') === 'theoretical')
+                            ->visible(fn (Forms\Get $get) => $get('lesson_type') === 'theoretical')
+                            ->searchable()
+                            ->preload()
+                            ->dehydrated(true)
+                            ->helperText('Select one or more students for this theoretical lesson')
+                            ->default([])
+                            ->columnSpanFull(),
 
                         Forms\Components\Select::make('status')
                             ->options([
@@ -113,10 +154,28 @@ class LessonResource extends Resource
     {
         return $table
             ->columns([
-                Tables\Columns\TextColumn::make('student.name')
-                    ->label('Student')
-                    ->searchable()
+                Tables\Columns\BadgeColumn::make('lesson_type')
+                    ->colors([
+                        'primary' => 'theoretical',
+                        'success' => 'practical',
+                    ])
+                    ->formatStateUsing(fn (string $state): string => ucfirst($state))
                     ->sortable(),
+
+                Tables\Columns\TextColumn::make('student.name')
+                    ->label('Student (Practical)')
+                    ->searchable()
+                    ->sortable()
+                    ->visible(fn ($record) => $record?->isPractical() ?? true)
+                    ->default('—'),
+
+                Tables\Columns\TextColumn::make('students.name')
+                    ->label('Students (Theoretical)')
+                    ->badge()
+                    ->separator(',')
+                    ->searchable()
+                    ->visible(fn ($record) => $record?->isTheoretical() ?? false)
+                    ->default('—'),
 
                 Tables\Columns\TextColumn::make('instructor.name')
                     ->label('Instructor')
@@ -126,7 +185,9 @@ class LessonResource extends Resource
                 Tables\Columns\TextColumn::make('vehicle.full_name')
                     ->label('Vehicle')
                     ->searchable()
-                    ->sortable(),
+                    ->sortable()
+                    ->visible(fn ($record) => $record?->isPractical() ?? true)
+                    ->default('—'),
 
                 Tables\Columns\TextColumn::make('start_time')
                     ->dateTime('M j, Y g:i A')
@@ -151,6 +212,12 @@ class LessonResource extends Resource
                     ->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([
+                Tables\Filters\SelectFilter::make('lesson_type')
+                    ->options([
+                        'theoretical' => 'Theoretical',
+                        'practical' => 'Practical',
+                    ]),
+
                 Tables\Filters\SelectFilter::make('status')
                     ->options([
                         'pending' => 'Pending',
